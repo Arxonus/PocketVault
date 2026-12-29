@@ -164,8 +164,19 @@ export function median(a) {
   let n = a.length;
   return n ? (a[Math.floor(n / 2)] + a[Math.floor((n - 1) / 2)]) / 2 : null;
 }
+export function currentPrivateQuote(i) {
+  return i.source === "PriceCharting" &&
+    !i.pcPaused &&
+    !i.excluded &&
+    known(i.privateQuote?.eur)
+    ? i.privateQuote
+    : null;
+}
+export function displayedPriceDate(i) {
+  return currentPrivateQuote(i)?.at || i.priceDate;
+}
 export function quote(i, s = i.source || "PriceCharting") {
-  if (s === market[0]) return num(i.pc);
+  if (s === market[0]) return num(currentPrivateQuote(i)?.eur ?? i.pc);
   if (s === market[9]) return num(i.personal);
   if (s === market[10]) return median(sold(i.comps));
   if (s === market[11]) return num(i.excel);
@@ -205,11 +216,13 @@ export const forecast = (i, d, y = 2030, k = d.scenario) =>
       );
 export const scenarios = ["Συντηρητικό", "Βασικό", "Αισιόδοξο"];
 export const diff = (i) =>
-  i.prices?.length > 1 && i.prices.slice(-2).every((p) => known(p.value))
-    ? i.prices.at(-1).value - i.prices.at(-2).value
-    : i.source === "PriceCharting"
-      ? i.change
-      : null;
+  currentPrivateQuote(i)
+    ? i.privateQuote.delta
+    : i.prices?.length > 1 && i.prices.slice(-2).every((p) => known(p.value))
+      ? i.prices.at(-1).value - i.prices.at(-2).value
+      : i.source === "PriceCharting"
+        ? i.change
+        : null;
 export const unique = (a) => [...new Set(a.filter(Boolean))];
 export const safe = (u) => (/^https?:\/\//i.test(u || "") ? u : undefined);
 export const links = (i) => {
@@ -270,8 +283,19 @@ export function priceTimeline(item) {
   for (const p of item.pastValues || []) add(p.time, p.value);
   for (const p of item.prices || []) add(p.time, p.value);
   const last = item.prices?.at(-1);
-  if (!last || num(last.value) !== val(item)) {
-    add(Date.parse(item.priceDate || item.updated), val(item));
+  const quoted = currentPrivateQuote(item);
+  const base = quoted ? num(item.pc) : val(item);
+  if (!last || num(last.value) !== base) {
+    add(Date.parse(item.priceDate || item.updated), base);
+  }
+  if (quoted) {
+    for (const [when, amount] of quoted.history || []) add(when, amount);
+    if (
+      quoted.history?.length ||
+      Math.abs(quoted.at - Date.parse(item.priceDate || item.updated)) >=
+        86400000
+    )
+      add(quoted.at, quoted.eur);
   }
   return [...values]
     .sort((a, b) => a[0] - b[0])
@@ -279,6 +303,7 @@ export function priceTimeline(item) {
 }
 export function priorQuote(item) {
   if (
+    currentPrivateQuote(item)?.history?.length ||
     !known(item.change) ||
     !known(item.usd) ||
     item.source !== "PriceCharting" ||

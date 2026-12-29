@@ -32,6 +32,8 @@ import {
   keyFor,
   num,
   val,
+  displayedPriceDate,
+  currentPrivateQuote,
   cost,
   gain,
   net,
@@ -167,7 +169,7 @@ export function Checks({ x, set }) {
   );
 }
 function Market({ x, set }) {
-  let { toast } = useVault(),
+  let { toast, primary } = useVault(),
     [temp, T] = useState(null),
     f = fields(x, set),
     cs = x.comps || [],
@@ -196,9 +198,39 @@ function Market({ x, set }) {
       <div className="formgrid">
         {f("source", "Τιμή για το portfolio", market, { required: true })}
         {f("personal", "Προσωπική εκτίμηση (€)", "number")}
-        {f("pc", "PriceCharting (€)", "number")}
+        {f(
+          "pc",
+          primary && x.pcCondition
+            ? "Χειροκίνητη τιμή / αρχική (€)"
+            : "PriceCharting (€)",
+          "number",
+          primary && x.pcCondition
+            ? { onChange: (v) => set({ ...x, pc: v, pcPaused: true }) }
+            : {},
+        )}
         {f("target", "Τιμή στόχος (€)", "number")}
       </div>
+      {primary && x.pcCondition && (
+        <div className="stack quoteDetails">
+          <Tick
+            value={!x.pcPaused}
+            onChange={(v) => set({ ...x, pcPaused: !v })}
+          >
+            Καθημερινή ιδιωτική ενημέρωση από PriceCharting
+          </Tick>
+          {currentPrivateQuote(x) ? (
+            <small>
+              Ιδιωτική τιμή {euro(x.privateQuote.eur)} ·{" "}
+              {x.privateQuote.usd.toFixed(2)} USD · {date(x.privateQuote.at)}
+            </small>
+          ) : null}
+          <small>
+            Ισχύει μόνο με πηγή PriceCharting. Η αλλαγή της χειροκίνητης τιμής
+            παύει την αυτόματη αποτίμηση. Οι αυτόματες τιμές δεν εμφανίζονται
+            στον δημόσιο κατάλογο.
+          </small>
+        </div>
+      )}
       {x.pcCondition && (
         <p className="hint">
           Αρχική αναφορά · {x.pcPlatform} · {x.pcCondition} ·{" "}
@@ -498,6 +530,8 @@ export function Editor({ item, tab = "Στοιχεία", wish, duplicate = false
                 url: "",
                 prices: [],
                 pastValues: [],
+                privateQuote: undefined,
+                pcPaused: true,
                 favorite: false,
               }
             : {}),
@@ -595,7 +629,7 @@ export function Editor({ item, tab = "Στοιχεία", wish, duplicate = false
           <h2>{title(x) === "—" ? "Νέα καταχώριση" : title(x)}</h2>
           <strong className="value">{euro(val(x))}</strong>
           <small>
-            {x.source} · {date(x.priceDate)}
+            {x.source} · {date(displayedPriceDate(x))}
           </small>
           <div className="bar">
             <Upload

@@ -39,6 +39,7 @@ import {
   pct,
   date,
   val,
+  currentPrivateQuote,
   cost,
   sum,
   total,
@@ -98,7 +99,7 @@ export function Chart({
   const nums = series.map((x) => x.eur),
     top = Math.max(...nums),
     bot = Math.min(...nums),
-    span = top - bot || Math.max(1, top * 0.08),
+    span = Math.max(0.03, top - bot || Math.max(1, top * 0.08)),
     unit = 10 ** Math.floor(Math.log10(span / 3)),
     step = Math.ceil(span / 3 / unit) * unit,
     lo = Math.max(0, Math.floor(bot / (step / 2)) * (step / 2)),
@@ -135,6 +136,17 @@ export function Chart({
       hover == null ? series.length - 1 : Math.min(hover, series.length - 1),
     sel = series[idx],
     point = points[idx];
+  const gridValues = Array.from(
+    { length: 1 + Math.round((hi - lo) / step) },
+    (_, j) => lo + j * step,
+  );
+  const compact = hi >= 1000 && step >= 10;
+  const labels = gridValues.map((n) =>
+    compact
+      ? (n / 1000).toLocaleString("el-GR", { maximumFractionDigits: 2 }) + "k"
+      : n.toLocaleString("el-GR", { maximumFractionDigits: 2 }),
+  );
+  const width = Math.max(...labels.map((t) => t.length));
   const cursor = (e) => {
     let b = ref.current.getBoundingClientRect(),
       x = ((e.clientX - b.left) / b.width) * 1000;
@@ -165,7 +177,12 @@ export function Chart({
                 : { day: "numeric", month: "short" },
           );
   return (
-    <div className="chart" role="group" aria-label="Διάγραμμα αξίας σε ευρώ">
+    <div
+      className="chart"
+      style={width >= 6 ? { marginLeft: width + 1.6 + "ch" } : undefined}
+      role="group"
+      aria-label="Διάγραμμα αξίας σε ευρώ"
+    >
       <div
         className="plot"
         ref={ref}
@@ -193,21 +210,14 @@ export function Chart({
             );
         }}
       >
-        {Array.from({ length: 1 + Math.round((hi - lo) / step) }, (_, j) => {
-          let n = lo + j * step;
+        {labels.map((label, j) => {
           return (
             <div
               key={j}
               className="gridline"
               style={{ top: (210 - (200 * j * step) / (hi - lo)) / 2.2 + "%" }}
             >
-              <span>
-                {n >= 1000
-                  ? (n / 1000).toLocaleString("el-GR", {
-                      maximumFractionDigits: 2,
-                    }) + "k"
-                  : n.toLocaleString("el-GR", { maximumFractionDigits: 2 })}
-              </span>
+              <span>{label}</span>
             </div>
           );
         })}
@@ -246,7 +256,7 @@ export function Chart({
               {compare ? lab(idx) : project ? lab(sel.time) : date(sel.time)}
             </small>
             <b>{euro(sel.eur)}</b>
-            {ticker && !compare && end - start < day && (
+            {!project && !compare && end - start < day && (
               <small>{lab(sel.time)}</small>
             )}
             {sel.count != null && <small>{sel.count} αντικείμενα</small>}
@@ -402,7 +412,9 @@ function ValueChart() {
           value={s}
           onChange={(e) => S(e.target.value)}
         >
-          {d.series.length > 0 && <option>PriceCharting</option>}
+          {d.series.length > 0 && (
+            <option value="PriceCharting">Αρχικό ιστορικό</option>
+          )}
           <option>PocketVault</option>
         </select>
       </div>
@@ -541,7 +553,8 @@ export function Finance() {
   );
 }
 export function Dashboard() {
-  const { live, d, open, list, nav, primary } = useVault(),
+  const { live, d, open, list, nav, primary, checking, priceCheck } =
+      useVault(),
     [move, M] = useState("Αυξήσεις"),
     scroller = useRef();
   if (!d.items.length)
@@ -628,6 +641,26 @@ export function Dashboard() {
           {date(d.events[0]?.time)}
         </button>
       </div>
+      {primary && (
+        <button className="pricecheck" onClick={() => nav("settings")}>
+          <ShieldCheck size={17} />
+          <span>PriceCharting · Ιδιωτικό</span>
+          <small>
+            {checking
+              ? "Έλεγχος σε εξέλιξη…"
+              : priceCheck ||
+                (d.quoteStatus
+                  ? date(d.quoteStatus.at) +
+                    " · " +
+                    d.quoteStatus.priced +
+                    " τιμές · " +
+                    d.quoteStatus.changed +
+                    " μεταβολές"
+                  : "Αναμονή πρώτου ελέγχου")}
+          </small>
+          <ChevronRight size={15} />
+        </button>
+      )}
       <div className="dashboard">
         <ValueChart />
         <Split />
@@ -700,7 +733,9 @@ export function Dashboard() {
             Τελευταία μεταβολή ανά αντίτυπο.
             {primary &&
               d.series.length > 0 &&
-              " Η αρχική διαφορά προέρχεται από το PriceCharting."}
+              (d.quoteStatus
+                ? " Περιλαμβάνεται η μεταβολή της ισοτιμίας σε ευρώ."
+                : " Η αρχική διαφορά προέρχεται από το PriceCharting.")}
           </p>
           {sorted.map((i) => (
             <ItemRow key={i.id} i={i}>
@@ -797,7 +832,18 @@ export function Audit() {
       </div>
       {primary && d.series.length > 0 ? (
         <>
-          <h3>Ιστορικό PriceCharting</h3>
+          <h3>Αρχικό ιστορικό PriceCharting</h3>
+          {d.quoteStatus && (
+            <p>
+              Οι νέες ιδιωτικές αποτιμήσεις βρίσκονται στο διάγραμμα
+              «PocketVault». Η τελευταία ενημέρωση έγινε στις{" "}
+              {date(d.quoteStatus.at)} με ισοτιμία{" "}
+              {d.quoteStatus.rate.toLocaleString("el-GR", {
+                maximumFractionDigits: 8,
+              })}{" "}
+              € ανά δολάριο.
+            </p>
+          )}
           <p>
             Οι καταγραφές της πλατφόρμας περιλαμβάνουν και τις αλλαγές πλήθους.
             Μετατροπή με σταθερή ισοτιμία 0,937758 € ανά δολάριο. Η τελευταία
@@ -849,16 +895,20 @@ export function Audit() {
               label="PriceCharting Pokémon"
               n={total(
                 live.filter((i) => i.franchise === "Pokémon"),
-                (i) => i.pc,
+                (i) => currentPrivateQuote(i)?.eur ?? i.pc,
               )}
             />
           </div>
           {live
-            .filter((i) => known(i.excelUsd) && i.excelUsd !== i.usd)
+            .filter(
+              (i) =>
+                known(i.excelUsd) &&
+                i.excelUsd !== (currentPrivateQuote(i)?.usd ?? i.usd),
+            )
             .map((i) => (
               <ItemRow key={i.id} i={i}>
                 <small>
-                  {euro(i.excel)} / {euro(i.pc)}
+                  {euro(i.excel)} / {euro(currentPrivateQuote(i)?.eur ?? i.pc)}
                 </small>
               </ItemRow>
             ))}

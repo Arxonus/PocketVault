@@ -2943,3 +2943,75 @@ progress {
     font-size: 0.71rem;
   }
 }
+
+.pricecheck {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  text-align: left;
+  color: var(--purple);
+  font-size: 0.87rem;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  max-width: 100%;
+  margin-top: -7px;
+}
+.pricecheck small {
+  font-size: 0.82rem;
+}
+.pricecheck:hover small {
+  color: var(--txt);
+}
+.quoteDetails {
+  background: var(--sub);
+  padding: 16px;
+  border-radius: 12px;
+}
+@media (max-width: 620px) {
+  .pricecheck {
+    gap: 4px 7px;
+  }
+  .pricecheck small {
+    flex: 1 1 100%;
+    font-size: 0.76rem;
+  }
+  .pricecheck > svg:last-child {
+    display: none;
+  }
+}
+
+.gridline span {
+  font-variant-numeric: tabular-nums;
+}
+.metrics.quotesummary {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.recentquotes {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.recentquotes h4 {
+  margin: 0 0 4px;
+}
+@media (max-width: 620px) {
+  .metrics.quotesummary .money {
+    padding: 10px 6px;
+    gap: 4px;
+    text-align: center;
+    align-items: center;
+  }
+  .metrics.quotesummary .money span {
+    font-size: 0.68rem;
+  }
+}
+@media (max-width: 359px) {
+  .metrics.quotesummary {
+    gap: 4px;
+  }
+  .metrics.quotesummary .money {
+    padding-inline: 2px;
+  }
+}

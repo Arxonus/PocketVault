@@ -15,6 +15,8 @@ import {
   keyFor,
   num,
   val,
+  currentPrivateQuote,
+  displayedPriceDate,
   cost,
   gain,
   net,
@@ -149,6 +151,8 @@ const rows = (d) =>
           ? "Πωλημένο"
           : "Ενεργό",
     "Αξία EUR": val(i),
+    "Ιδιωτική τιμή PriceCharting EUR": currentPrivateQuote(i)?.eur,
+    "Ημερομηνία αποτίμησης": date(displayedPriceDate(i)),
     Πηγή: i.source,
     "Αποτίμηση 2030": forecast(i, d),
     Πώληση: i.sale?.price,
@@ -268,6 +272,21 @@ export function Settings() {
     [alias, A] = useState(d.profileName || ""),
     [cat, C] = useState(""),
     [busy, B] = useState("");
+  const { checkPrices, checking, priceCheck } = useVault();
+  const movements =
+    primary && d.quoteStatus
+      ? d.items
+          .filter(
+            (i) =>
+              active(i) &&
+              currentPrivateQuote(i)?.at === d.quoteStatus.at &&
+              Math.abs(i.privateQuote.delta) > 0.000001,
+          )
+          .sort(
+            (a, b) =>
+              Math.abs(b.privateQuote.delta) - Math.abs(a.privateQuote.delta),
+          )
+      : [];
   const run = async (t) => {
     B(t);
     try {
@@ -452,22 +471,116 @@ export function Settings() {
           και οι φωτογραφίες σε R2. Η εφαρμογή ελέγχει για αλλαγές από τις άλλες
           συσκευές σου κάθε 15 δευτερόλεπτα όσο είναι ανοιχτή.
         </p>
-        <p>
-          {primary && d.series.length > 0
-            ? "Η αρχική εισαγωγή από το PriceCharting έγινε στις 29/12/2026. "
-            : ""}
-          Δεν υπάρχει συνδεδεμένο API. Ενημέρωσέ τες από την καρτέλα κάθε
-          αντικειμένου ή με εισαγωγή αρχείου.
-        </p>
+        {primary ? (
+          <>
+            <div className="bar">
+              <h3>PriceCharting</h3>
+              <span className="inline muted">
+                <ShieldCheck size={16} /> Μόνο για εσένα
+              </span>
+            </div>
+            <p>
+              Ο έλεγχος διαβάζει τις δημόσιες καταχωρίσεις του προφίλ σου μία
+              φορά την ημέρα. Κάθε αντίτυπο αντιστοιχίζεται με τον κωδικό
+              καταχώρισης, το προϊόν και την κατάστασή του.
+            </p>
+            {d.quoteStatus ? (
+              <div className="stack">
+                <strong>
+                  Τελευταίος επιτυχής έλεγχος ·{" "}
+                  {new Date(d.quoteStatus.at).toLocaleString("el-GR", {
+                    timeZone: "Europe/Athens",
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                </strong>
+                <div className="metrics quotesummary">
+                  <Money label="Με τιμή" n={String(d.quoteStatus.priced)} />
+                  <Money label="Μεταβολές" n={String(d.quoteStatus.changed)} />
+                  <Money label="Χωρίς τιμή" n={String(d.quoteStatus.missing)} />
+                </div>
+                {movements.length > 0 && (
+                  <div className="recentquotes">
+                    <h4>Μεταβολές τελευταίου ελέγχου</h4>
+                    {movements.slice(0, 4).map((i) => (
+                      <ItemRow
+                        key={i.id}
+                        i={i}
+                        onClick={() =>
+                          open("edit", { item: i, tab: "Διάγραμμα" })
+                        }
+                      >
+                        <b className={tone(i.privateQuote.delta)}>
+                          {i.privateQuote.delta > 0 ? "+" : ""}
+                          {euro(i.privateQuote.delta)}
+                        </b>
+                      </ItemRow>
+                    ))}
+                    {movements.length > 4 && (
+                      <Btn
+                        onClick={() =>
+                          list({
+                            ids: movements.map((i) => i.id),
+                            heading: "Τελευταίες μεταβολές",
+                          })
+                        }
+                      >
+                        Όλες οι μεταβολές ({movements.length})
+                      </Btn>
+                    )}
+                  </div>
+                )}
+                <small>
+                  Αντιστοιχίσεις {d.quoteStatus.matched} · Χωρίς αντιστοίχιση{" "}
+                  {d.quoteStatus.unmatched} · Εξαιρέσεις {d.quoteStatus.skipped}{" "}
+                  · Για έλεγχο {d.quoteStatus.held}
+                </small>
+                <small>
+                  Ισοτιμία πηγής · 1 USD ={" "}
+                  {d.quoteStatus.rate.toLocaleString("el-GR", {
+                    maximumFractionDigits: 8,
+                  })}{" "}
+                  EUR
+                </small>
+              </div>
+            ) : (
+              <small>Αναμονή πρώτου ελέγχου.</small>
+            )}
+            {priceCheck && (
+              <p className="notice" role="status">
+                {priceCheck}
+              </p>
+            )}
+            <div className="bar">
+              <Btn
+                icon={RefreshCw}
+                disabled={checking || !!busy}
+                onClick={() => checkPrices(false)}
+              >
+                {checking ? "Έλεγχος τιμών…" : "Έλεγχος τώρα"}
+              </Btn>
+            </div>
+            <small>
+              Καθημερινός έλεγχος στις 08:15 ώρα Ελλάδας. Διατηρούνται η
+              χειροκίνητη επιλογή πηγής και η τελευταία έγκυρη τιμή. Οι νέες
+              τιμές δεν κοινοποιούνται στον κατάλογο.
+            </small>
+          </>
+        ) : (
+          <p>
+            Ενημερώνεις τις αποτιμήσεις με την καρτέλα κάθε αντικειμένου ή με
+            εισαγωγή αρχείου.
+          </p>
+        )}
         <div className="bar">
           <Btn onClick={() => open("audit")}>Έλεγχος τιμών</Btn>
           <a
             className="btn"
             target="_blank"
             rel="noreferrer"
-            href="https://www.pricecharting.com/api-documentation"
+            href="https://www.pricecharting.com/page/collection-tracker"
           >
-            PriceCharting API
+            PriceCharting Tracker
           </a>
         </div>
       </section>

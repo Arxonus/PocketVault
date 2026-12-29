@@ -13,3 +13,11 @@ export const memberVaults = sqliteTable("member_vaults", {
   payload: blob("payload", { mode: "buffer" }).notNull(),
   updated: text("updated").notNull(),
 });
+
+// Independent daily lease. Holds only attempt times, never raw offers or credentials.
+export const dailyPriceJob = sqliteTable("daily_price_job", {
+  slot: integer("slot").primaryKey(),
+  day: text("day").notNull(),
+  attempted: integer("attempted").notNull(),
+  status: text("status").notNull(),
+});

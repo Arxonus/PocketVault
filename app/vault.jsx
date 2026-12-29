@@ -240,6 +240,10 @@ export default function Vault({ signOut, onCatalog }) {
     [remote, W] = useState(false),
     [offline, O] = useState(false);
   const currentScope = useRef(null);
+  const [priceCheck, setPriceCheck] = useState(""),
+    [checking, setChecking] = useState(false),
+    autoAttempt = useRef(""),
+    syncBusy = useRef(false);
   const busy = useRef(false),
     timer = useRef(),
     d = state?.data,
@@ -360,6 +364,78 @@ export default function Vault({ signOut, onCatalog }) {
       window.removeEventListener("pageshow", restore);
     };
   }, [state, modal, remote]);
+  async function checkPrices(quiet = false) {
+    if (!primary || !state.scope || syncBusy.current || busy.current) return;
+    syncBusy.current = true;
+    setChecking(true);
+    try {
+      const r = await fetch("/api/quotes", {
+        method: "POST",
+        cache: "no-store",
+        headers: { "x-vault": "quotes", "x-vault-scope": state.scope },
+      });
+      if (r.status === 403) return reloadSession();
+      const ans = await r.json();
+      if (!r.ok || !ans.ok)
+        throw Error(
+          ans.code === "wait"
+            ? "Έγινε πρόσφατη προσπάθεια. Δοκίμασε σε 15 λεπτά."
+            : "Η πηγή δεν έδωσε πλήρη στοιχεία. Οι προηγούμενες τιμές διατηρήθηκαν.",
+        );
+      setPriceCheck("");
+      if (!quiet)
+        toast(
+          ans.unchanged
+            ? "Ο σημερινός έλεγχος έχει ολοκληρωθεί."
+            : "Ολοκληρώθηκε ο έλεγχος τιμών.",
+        );
+      if (!ans.unchanged || ans.summary?.day !== d.quoteStatus?.day) {
+        if (document.querySelector("dialog[open]") || busy.current) W(true);
+        else await load();
+      }
+    } catch (err) {
+      const msg =
+        err.message.startsWith("Έγινε") || err.message.startsWith("Η πηγή")
+          ? err.message
+          : "Δεν ολοκληρώθηκε η ενημέρωση. Διατηρήθηκαν οι προηγούμενες τιμές.";
+      setPriceCheck(msg);
+      if (!quiet) toast(msg);
+    } finally {
+      setChecking(false);
+      syncBusy.current = false;
+    }
+  }
+  useEffect(() => {
+    if (!primary || !state?.scope || !d?.items?.some((i) => i.pcCondition))
+      return;
+    const run = () => {
+      if (document.hidden || modal || busy.current || syncBusy.current) return;
+      const day = new Date().toLocaleDateString("sv-SE", {
+        timeZone: "Europe/Athens",
+      });
+      const hour = Number(
+        new Date().toLocaleTimeString("en-GB", {
+          timeZone: "Europe/Athens",
+          hour: "2-digit",
+          hourCycle: "h23",
+        }),
+      );
+      if (d.quoteStatus?.day === day) {
+        setPriceCheck("");
+        return;
+      }
+      if (hour < 9 || autoAttempt.current === day) return;
+      autoAttempt.current = day;
+      checkPrices(true);
+    };
+    run();
+    const timer = setInterval(run, 120000);
+    document.addEventListener("visibilitychange", run);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", run);
+    };
+  }, [state, primary, modal]);
   const close = () => {
       if (!busy.current) U(null);
     },
@@ -404,21 +480,32 @@ export default function Vault({ signOut, onCatalog }) {
               updated: time,
               tags: unique((i.tags || []).map((t) => t.trim())),
             };
-            if (prev && prev.pc !== a.pc) a.pcDate = today();
-            if (!prev || val(prev) !== val(a) || prev.source !== a.source) {
+            if (prev && prev.pc !== a.pc) {
+              a.pcDate = today();
+              if (prev.pcCondition) a.pcPaused = true;
+            }
+            const manualValue = (row) =>
+              val({ ...row, privateQuote: undefined });
+            if (
+              !prev ||
+              manualValue(prev) !== manualValue(a) ||
+              prev.source !== a.source
+            ) {
               let history = prev?.prices || [];
-              if (!history.length && prev && known(val(prev)))
+              if (!history.length && prev && known(manualValue(prev)))
                 history = [
                   {
-                    time: Date.parse(prev.priceDate || prev.updated) || Date.now()-1,
+                    time:
+                      Date.parse(prev.priceDate || prev.updated) ||
+                      Date.now() - 1,
                     source: prev.source,
-                    value: val(prev),
+                    value: manualValue(prev),
                   },
                 ];
               a.priceDate = today();
               a.prices = [
                 ...history,
-                { time: Date.now(), source: a.source, value: val(a) },
+                { time: Date.now(), source: a.source, value: manualValue(a) },
               ];
             }
             return a;
@@ -506,6 +593,9 @@ export default function Vault({ signOut, onCatalog }) {
     d,
     primary,
     scope: state.scope,
+    checking,
+    checkPrices,
+    priceCheck,
     live,
     counts,
     filters,

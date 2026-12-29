@@ -46,6 +46,12 @@ const seed = {
       id: "s",
       name: "Showcase",
       pc: 17,
+      source: "PriceCharting",
+      privateQuote: {
+        eur: 123.45,
+        at: 1700000000000,
+        history: [[1700000000000, 123.45]],
+      },
       notes: "SECRET",
       serial: "SECRET",
       buy: { price: 10 },
@@ -150,6 +156,8 @@ assert.deepEqual(
 );
 assert(!JSON.stringify(pub).includes("SECRET"));
 assert.equal(pub[0].value, 17);
+assert.deepEqual(pub[0].timeline, []);
+assert(!JSON.stringify(pub).includes("123.45"));
 const stateOwner = await (await load(owner)).json();
 assert.equal(stateOwner.primary, true);
 assert.equal(stateOwner.data.items.length, 3);
@@ -236,4 +244,56 @@ assert.equal(
 assert.equal(priceTimeline({ pc: null, priceDate: "2026-12-29" }).length, 0);
 console.log(
   "Passed: dated values, undated comparison, no quote, period filters.",
+);
+
+const { refreshPrices, validate } = await import("../app/price-sync.js");
+const at = Date.now(),
+  id = "t".repeat(26);
+const sample = {
+  at,
+  pages: 1,
+  expected: 1,
+  rate: 0.9,
+  rows: [[id, "101", "Loose", 11000]],
+};
+const match = { ...item, id, productId: "101", pcCondition: "Loose" };
+const original = { ...seed, items: [match] };
+const daily = refreshPrices(original, sample, at);
+assert.equal(daily.items[0].privateQuote.eur, 99);
+assert.equal(daily.items[0].pc, item.pc);
+assert.equal(daily.quoteStatus.changed, 1);
+assert.equal(refreshPrices(daily, sample, at), daily);
+assert.throws(() => validate({ ...sample, at: 1 }, at), /stale/);
+assert.throws(() => validate({ ...sample, expected: 2 }, at), /partial/);
+assert.throws(
+  () =>
+    validate(
+      { ...sample, expected: 2, rows: [...sample.rows, ...sample.rows] },
+      at,
+    ),
+  /duplicate/,
+);
+assert.throws(
+  () =>
+    refreshPrices(
+      original,
+      { ...sample, rows: [[id, "101", "New", 10000]] },
+      at,
+    ),
+  /mismatch/,
+);
+const paused = { ...match, id: "p".repeat(26), pcPaused: true };
+const mix = refreshPrices(
+  { ...original, items: [match, paused] },
+  {
+    ...sample,
+    expected: 2,
+    rows: [...sample.rows, [paused.id, "101", "Loose", 12000]],
+  },
+  at,
+);
+assert.equal(mix.items[1].privateQuote, undefined);
+assert.equal(mix.quoteStatus.skipped, 1);
+console.log(
+  "Passed: daily price isolation, opt-out, stale, partial, duplicated and mismatched quotes.",
 );

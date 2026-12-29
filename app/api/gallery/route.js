@@ -10,7 +10,9 @@ export async function GET() {
   }
   const d = await unpack(row.payload);
   const visible = d.items.filter((i) => active(i) && !i.hidden);
-  const items = visible.map((i) => ({
+  // Public valuations deliberately use only the shared snapshot. Private
+  // daily quotes and their timelines never participate in gallery calculations.
+  const items = visible.map(({ privateQuote: _private, ...i }) => ({
     name: String(i.name),
     category: i.category,
     platform: i.platform,

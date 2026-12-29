@@ -206,13 +206,14 @@ export default function Gallery({ signIn = "", onManage = undefined }) {
         matches(i, q),
     )
     .sort((a, b) =>
-      (!overview && sort === "Όνομα Α–Ω")
+      !overview && sort === "Όνομα Α–Ω"
         ? a.name.localeCompare(b.name)
         : a.value == null
           ? 1
           : b.value == null
             ? -1
-            : (!overview && sort === "Χαμηλότερη αξία" ? 1 : -1) * (a.value - b.value),
+            : (!overview && sort === "Χαμηλότερη αξία" ? 1 : -1) *
+              (a.value - b.value),
     );
   const uniqueCount = new Set(items.map(productKey)).size;
   async function share() {
